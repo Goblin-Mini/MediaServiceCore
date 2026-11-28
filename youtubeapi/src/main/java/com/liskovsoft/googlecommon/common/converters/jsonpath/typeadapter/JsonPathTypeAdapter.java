@@ -39,7 +39,7 @@ public class JsonPathTypeAdapter<T> {
     public final T read(InputStream is) {
         is = process(is);
 
-        String jsonContent = null;
+        Object jsonContent = null;
 
         String[] jsonPath = getJsonPath(getGenericType());
 
@@ -54,7 +54,7 @@ public class JsonPathTypeAdapter<T> {
                 }
             }
         } else { // annotation on field
-            jsonContent = Helpers.toString(is);
+            jsonContent = mParser.parse(is).json();
         }
 
         T result = (T) readType(getGenericType(), jsonContent);
@@ -78,7 +78,7 @@ public class JsonPathTypeAdapter<T> {
         return mType;
     }
 
-    private Object readType(Class<?> type, String jsonContent) {
+    private Object readType(Class<?> type, Object jsonContent) {
         if (type == null || jsonContent == null) {
             return null;
         }
@@ -137,7 +137,7 @@ public class JsonPathTypeAdapter<T> {
 
         try {
             if (JsonPathObj.class.isAssignableFrom(field.getType())) {
-                Object val = readType(field.getType(), jsonVal.toString());
+                Object val = readType(field.getType(), jsonVal);
                 field.set(obj, val);
             } else if (jsonVal instanceof JsonArray) {
                 List<Object> list = null;
@@ -154,7 +154,7 @@ public class JsonPathTypeAdapter<T> {
                     if (jsonObj instanceof JsonPrimitive) {
                         item = parsePrimitive((JsonPrimitive) jsonObj);
                     } else {
-                        item = readType(myType, jsonObj.toString());
+                        item = readType(myType, jsonObj);
                     }
 
                     if (item != null) {
@@ -172,7 +172,7 @@ public class JsonPathTypeAdapter<T> {
 
                 field.set(obj, val);
             } else if (jsonVal instanceof JsonObject) {
-                Object val = readType(field.getType(), jsonVal.toString());
+                Object val = readType(field.getType(), jsonVal);
                 field.set(obj, val);
             }
 
