@@ -16,8 +16,12 @@ import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Collections;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 public class ReflectionHelper {
+    private static final ConcurrentMap<Class<?>, List<Field>> FIELD_CACHE = new ConcurrentHashMap<>();
     public static Class<?> getGenericParamType(Field field) {
         Type[] params = getGenericParams(field);
 
@@ -45,18 +49,21 @@ public class ReflectionHelper {
     }
 
     public static List<Field> getAllFields(Class<?> type) {
-        Field[] fields = type.getDeclaredFields();
-
-        List<Field> result = new ArrayList<>(Arrays.asList(fields));
-
-        while (type.getSuperclass() != null) { // null if superclass is object
-            type = type.getSuperclass();
-            result.addAll(Arrays.asList(type.getDeclaredFields()));
-            // ??? Speedup json parsing by putting on top important fields.
-            //Collections.sort(result, (o1, o2) -> o1.getName().compareTo(o2.getName()));
+        if (type == null) {
+            return Collections.emptyList();
         }
 
-        return result;
+        return FIELD_CACHE.computeIfAbsent(type, ReflectionHelper::collectAllFields);
+    }
+
+    private static List<Field> collectAllFields(Class<?> type) {
+        List<Field> result = new ArrayList<>();
+
+        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+            result.addAll(Arrays.asList(current.getDeclaredFields()));
+        }
+
+        return Collections.unmodifiableList(result);
     }
 
     public static void setField(Field field, Object obj, Object val) {
