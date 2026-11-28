@@ -53,7 +53,14 @@ public class ReflectionHelper {
             return Collections.emptyList();
         }
 
-        return FIELD_CACHE.computeIfAbsent(type, ReflectionHelper::collectAllFields);
+        List<Field> cached = FIELD_CACHE.get(type);
+        if (cached != null) {
+            return cached;
+        }
+
+        List<Field> fields = collectAllFields(type);
+        List<Field> previous = FIELD_CACHE.putIfAbsent(type, fields);
+        return previous != null ? previous : fields;
     }
 
     private static List<Field> collectAllFields(Class<?> type) {
