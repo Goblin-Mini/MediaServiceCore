@@ -125,30 +125,41 @@ internal object FormatInfoWrapper {
     }
 
     private fun firstPlayable(videoId: String, clickTrackingParams: String?): MediaItemFormatInfo? {
-        return firstInfoWith(videoId, clickTrackingParams) { !it.isUnplayable() }
-            ?: firstInfoWith(videoId, clickTrackingParams) { it.urlFormats != null } // fallback to regular formats (480p)
-            ?: firstInfoWith(videoId, clickTrackingParams) { true } // fallback to error result
-    }
-
-    private fun firstInfoWith(videoId: String, clickTrackingParams: String?, infoTester: (MediaItemFormatInfo) -> Boolean): MediaItemFormatInfo? {
         val beginClient = getClient()
         var nextClient = beginClient
+        var urlFallback: MediaItemFormatInfo? = null
+        var errorFallback: MediaItemFormatInfo? = null
 
+        // Visit each client only once. The old three-pass implementation could issue
+        // up to three complete rounds of /player requests when no client returned a
+        // playable result, even though fallback candidates had already been seen.
         do {
             // NOTE: History fix. CPN should be unique per each /player fetch
             AppService.instance().resetClientPlaybackNonce()
 
             val result = getProvider(nextClient)(nextClient.first, videoId, clickTrackingParams)
 
-            if (result != null && infoTester(result)) {
-                persistRecentTypeIfNeeded(nextClient, result)
-                return result
+            if (result != null) {
+                if (!result.isUnplayable()) {
+                    persistRecentTypeIfNeeded(nextClient, result)
+                    return result
+                }
+
+                if (urlFallback == null && result.urlFormats != null) {
+                    urlFallback = result
+                }
+
+                if (errorFallback == null) {
+                    errorFallback = result
+                }
             }
 
             nextClient = Helpers.getNextValue(CLIENT_LIST, nextClient)
         } while (nextClient != beginClient)
 
-        return null
+        // Preserve the previous fallback preference: URL formats first, otherwise
+        // the first provider's playability/error result.
+        return urlFallback ?: errorFallback
     }
 
     private fun getProvider(client: Pair<AppClient, ProviderType>): (AppClient, String, String?) -> MediaItemFormatInfo? {
